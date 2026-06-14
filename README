@@ -1,0 +1,118 @@
+# runic.c Program
+To compile the program, you must link the math library using the `-lm` flag:
+```bash
+gcc runic.c -lm -o runic
+The **runic.c** program incorporates several sub-tasks: **LSYSTEM, TURTLE, FONT + TYPE, and BITCHECK**. It operates based on commands entered via the keyboard that are validated from a syntactic point of view; the program will not process anything syntactically incorrect. It also works with command input parameters, where input is received both from the keyboard and from files. Output is provided both in the terminal (predominantly feedback regarding commands) and in files, where the result of the command is located.
+
+The program has several properties/functionalities:
+
+* **Note**: Each command has an output for both success and failure cases.
+* **Note**: Each command marked with **(UNDOABLE)** at the end has this property only if it was executed successfully.
+#### Compilation
+
+---
+
+### Commands
+
+* **LSYSTEM `<path>` (UNDOABLE)**: Loads an L-system into the computer's memory if the respective file exists (axiom, number of rules, and rules).
+* **DERIVE `<n>`**: Results in the n-th derivation of the current L-system. If one is not loaded, an appropriate message will be displayed.
+* **LOAD `<path>` (UNDOABLE)**: Loads a `.ppm` image into memory.
+* **SAVE `<path>`**: Saves the image currently loaded in the computer's memory (heap) to the location `<path>`.
+* **TURTLE `<9 parameters>` (UNDOABLE)**: Draws on the currently loaded image according to the symbols found in the n-th derivation of the currently loaded L-system. It uses an angle, an angle increment, and a movement step.
+    * **Turtle input structure**:
+      ```c
+      sscanf(command + 7, "%d %d %d %lf %lf %d %d %d %d", &x_start, &y_start, &step, 
+             &initial_angle, &angle_increment, &lsys_n, &r, &g, &b)
+      ```
+    * Variables have suggestive names to assist with command syntax.
+    * If the input of that type is not received, the command will not run.
+    * **Important**: Both an L-system and an image must be successfully loaded into memory before running TURTLE; otherwise, it will not run and will display an appropriate error message.
+* **BITCHECK**: Checks which pixels in a `.ppm` file might be misread; it requires a `.ppm` file to run.
+* **FONT `<path>` (UNDOABLE)**: Loads a `.bdf` font into the computer's heap memory.
+* **TYPE `<"message" x y r g b>` (UNDOABLE)**: Writes the given message on the loaded image using the loaded font. It starts from Cartesian coordinates X, Y using the color provided by R, G, B values. If a font or image is missing, it will not run.
+* **UNDO**: Reverses the effect of the last successfully executed undoable command.
+* **REDO**: Reinstates the effect of the last command that was "Undone".
+
+---
+
+### Code Components
+
+#### Libraries Used
+`<bits/posix2_lim.h>`, `<stdio.h>`, `<string.h>`, `<stdlib.h>`, `<ctype.h>`, `<math.h>`
+
+#### Preprocessing Rules
+#define NULL_FONT (font){NULL, 0, NULL}
+// length for a lsys derivation
+#define DERIVATION_LEN 10000000
+// length for a line in a bdf file
+#define LINE_LEN 500000
+#define MAX_LEN 100
+#define RULE_LEN 32
+#define AXIOM_LEN 32
+#define PI 3.1415926535
+
+Structures Used
+rule: For an L-system.
+pixel: For an RGB pixel.
+state: Saves the turtles state during drawing (position and angle).
+character: Retains data for a font character.
+font: A collection of characters.
+
+Functions
+pixel **allocate_matrix: Allocates space for an image; each element is of type pixel.
+void convert_hex_line_to_bin: Converts a line from hexadecimal to binary.
+void free_font: Frees the space occupied by a current font.
+pixel **copy_matrix: Copies an image matrix and returns the address of the copy.
+void draw_pixel: Colors a pixel with the given color.
+void draw_line: Implementation of the line-drawing algorithm (calls draw_pixel for each individual pixel).
+void load_font: Loads a font.
+int count_char: Counts occurrences of a specific character in a string; used to determine how many times the turtle state is saved to always allocate exactly the necessary space.
+char *derive: Performs the n-th derivation of the L-system loaded in memory.
+void deallocate_matrix: Frees the space occupied by an image matrix.
+int undo_redo_LOAD: Switches between images during UNDO/REDO; it is versatile because it can be and is used for both.
+void turtle: The turtle function for drawing; calls the derive function, the draw_line function, and indirectly draw_pixel via draw_line.
+int undo_redo: Function swaps between L-systems or simply removes the current one from effect.
+void save_img: Function that saves the current image (modified or not) to the requested disk path
+int load_img: Function that loads an image into memory from a .ppm file.
+void type: Function for writing on the image; it also calls draw_pixel.
+int load_lsys: Function that loads an L-system from a file.
+int command_is_valid: Function for verifying the command syntax.
+void get_modified_pixel: Function that obtains the value of a pixel that might be misread by the program (called by bitcheck).
+void bitcheck: The bitcheck function that scans the image matrix and checks each pixel for errors 0010 or 1101.
+int main(void): The program's entry point; processes commands, manages program logic, manages utilized memory, and responds to user input via commands; stops only when the EXIT command is received.
+
+Detailed logic: 
+
+allocate_matrix: The function first allocates an array of pointers for the rows. It then iterates through each row to allocate memory for individual pixels.
+If a specific row allocation fails, it enters a cleanup loop to free all previously allocated rows to prevent memory leaks before returning NULL.
+
+deallocate_matrix: It performs a standard two-step deallocation. First, it iterates through the row count to free each row of pixels, then it frees the main pointer array.
+
+copy_matrix: This function facilitates the "UNDO" system by creating a deep copy of the current image. It allocates a new matrix of the same dimensions and performs a nested loop to copy every r, g, b value from the source to the destination.
+
+L-System & Turtle Logic
+derive: The algorithm uses two large memory buffers to swap between the "previous" and "current" derivation states.
+For each character in the current string, it scans the rules vector; if a match is found, the character is replaced by the transformation string; otherwise, the original character is kept.
+
+turtle: It first generates the path string via derive. It uses a stack (state *S) to handle the [ and ] symbols, pushing the current coordinates and angle when entering a branch and popping them when returning.
+For movement (F), it uses cos and sin (converting degrees to radians) to calculate the next floating-point position, which is then rounded to the nearest integer for drawing.
+
+count_char: Logic is a simple linear scan of a string to count specific characters, used primarily to determine the exact size needed for the Turtle's state stack.
+
+draw_line: Implements Bresenham's line algorithm. It uses an integer-based error accumulator to determine when to increment the coordinates, avoiding expensive floating-point math during the plotting of pixels.
+
+load_font: The logic parses the ASCII-based .bdf format. It extracts global metadata (font name, number of characters) and then enters a loop to parse each character's bounding box (BBX) and bitmap.
+
+convert_hex_line_to_bin: For every character in a hex string, it converts the ASCII hex value to an integer (0-15). It then uses bitwise shifts and masks ((val >> (3 - bit)) & 1) to extract 4 individual bits and store them in the character's bitmap matrix.
+
+type: For each character in the input message, the function searches the loaded font for the matching ASCII code.
+It calculates the starting position based on the font's baseline and character offsets, then iterates through the bitmap matrix to draw only the pixels marked with 1.
+
+bitcheck: This logic views the image data as a continuous stream of bits. It uses a 4-bit sliding window 'nibble' to detect the patterns 0010 and 1101, even if they cross the boundary between two bytes. 
+If a pattern is detected, it calculates a "corrected" byte and compares it to the original; if they differ, it prints a warning with the Cartesian coordinates.
+
+undo_redo_LOAD: It facilitates state switching by storing the file pointers of the current and previous images. 
+When triggered, it wipes the current matrix, rewinds the "previous" file pointer to the start of the image data, and re-loads the pixels into memory.
+
+command_is_valid: The logic acts as a primitive parser. It uses strncmp to identify the command and then validates the number and type of parameters
+(e.g., checking if coordinates are actually digits) before allowing execution.
